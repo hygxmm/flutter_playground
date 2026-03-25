@@ -2,22 +2,21 @@ use axum::{
     Router,
     body::Body,
     http::{Request, StatusCode},
-    routing::{get, post},
 };
 use http_body_util::BodyExt;
 use serde_json::{Value, json};
-use server::auth::{
-    handlers::{get_user_profile, login_with_sms_code, send_sms_code},
-    jwt::generate_token,
-    state::AuthState,
-};
+use server::auth::jwt::generate_token;
 use server::config::default_jwt_secret;
 use tower::ServiceExt;
 
+mod support;
+
 #[tokio::test]
 async fn post_auth_sms_returns_six_digit_code() {
+    let _pool = support::prepare_database().await;
     let app = server::app();
-    let response = send_json_request(&app, "/auth/sms", json!({ "phone": "13800138000" })).await;
+    let phone = support::unique_phone();
+    let response = send_json_request(&app, "/auth/sms", json!({ "phone": phone })).await;
 
     assert_eq!(response.status(), StatusCode::OK);
 
@@ -31,6 +30,7 @@ async fn post_auth_sms_returns_six_digit_code() {
 
 #[tokio::test]
 async fn post_auth_sms_with_empty_phone_returns_400() {
+    let _pool = support::prepare_database().await;
     let app = server::app();
 
     let response = send_json_request(&app, "/auth/sms", json!({ "phone": "   " })).await;
@@ -39,10 +39,11 @@ async fn post_auth_sms_with_empty_phone_returns_400() {
 }
 
 #[tokio::test]
-async fn post_auth_login_returns_token_and_user_id() {
+async fn post_auth_login_returns_token_user_id_and_must_set_password() {
+    let _pool = support::prepare_database().await;
     let app = server::app();
-    let sms_response =
-        send_json_request(&app, "/auth/sms", json!({ "phone": "13800138001" })).await;
+    let phone = support::unique_phone();
+    let sms_response = send_json_request(&app, "/auth/sms", json!({ "phone": phone })).await;
     assert_eq!(sms_response.status(), StatusCode::OK);
 
     let sms_body = sms_response.into_body().collect().await.unwrap().to_bytes();
@@ -53,7 +54,7 @@ async fn post_auth_login_returns_token_and_user_id() {
         &app,
         "/auth/login",
         json!({
-            "phone": "13800138001",
+            "phone": phone,
             "code": code
         }),
     )
@@ -70,11 +71,13 @@ async fn post_auth_login_returns_token_and_user_id() {
     let login_value: Value = serde_json::from_slice(&login_body).unwrap();
 
     assert!(!login_value["token"].as_str().unwrap().is_empty());
-    assert_eq!(login_value["user_id"], "user-1");
+    assert!(login_value["user_id"].as_str().unwrap().len() >= 8);
+    assert_eq!(login_value["must_set_password"], true);
 }
 
 #[tokio::test]
 async fn post_auth_login_with_empty_phone_returns_400() {
+    let _pool = support::prepare_database().await;
     let app = server::app();
 
     let response = send_json_request(
@@ -92,13 +95,15 @@ async fn post_auth_login_with_empty_phone_returns_400() {
 
 #[tokio::test]
 async fn post_auth_login_with_empty_code_returns_400() {
+    let _pool = support::prepare_database().await;
     let app = server::app();
+    let phone = support::unique_phone();
 
     let response = send_json_request(
         &app,
         "/auth/login",
         json!({
-            "phone": "13800138002",
+            "phone": phone,
             "code": " "
         }),
     )
@@ -109,15 +114,16 @@ async fn post_auth_login_with_empty_code_returns_400() {
 
 #[tokio::test]
 async fn post_auth_login_with_wrong_code_returns_401() {
+    let _pool = support::prepare_database().await;
     let app = server::app();
-    let _sms_response =
-        send_json_request(&app, "/auth/sms", json!({ "phone": "13800138002" })).await;
+    let phone = support::unique_phone();
+    let _sms_response = send_json_request(&app, "/auth/sms", json!({ "phone": phone })).await;
 
     let login_response = send_json_request(
         &app,
         "/auth/login",
         json!({
-            "phone": "13800138002",
+            "phone": phone,
             "code": "000000"
         }),
     )
@@ -128,17 +134,21 @@ async fn post_auth_login_with_wrong_code_returns_401() {
 
 #[tokio::test]
 async fn post_auth_login_reuses_same_user_id_for_same_phone() {
+    let _pool = support::prepare_database().await;
     let app = server::app();
-    let first_user_id = login_and_get_user_id(&app, "13800138020").await;
-    let second_user_id = login_and_get_user_id(&app, "13800138020").await;
+    let phone = support::unique_phone();
+    let first_user_id = login_and_get_user_id(&app, &phone).await;
+    let second_user_id = login_and_get_user_id(&app, &phone).await;
 
     assert_eq!(first_user_id, second_user_id);
 }
 
 #[tokio::test]
 async fn get_user_profile_with_valid_bearer_token_returns_profile() {
+    let _pool = support::prepare_database().await;
     let app = server::app();
-    let token = login_and_get_token(&app, "13800138003").await;
+    let phone = support::unique_phone();
+    let token = login_and_get_token(&app, &phone).await;
 
     let profile_response = send_get_request(&app, "/user/profile", Some(&token)).await;
 
@@ -152,14 +162,16 @@ async fn get_user_profile_with_valid_bearer_token_returns_profile() {
         .to_bytes();
     let profile_value: Value = serde_json::from_slice(&profile_body).unwrap();
 
-    assert_eq!(profile_value["user_id"], "user-1");
-    assert_eq!(profile_value["nickname"], "13800138003");
-    assert_eq!(profile_value["phone"], "13800138003");
+    assert!(profile_value["user_id"].as_str().unwrap().len() >= 8);
+    assert_eq!(profile_value["nickname"], phone);
+    assert_eq!(profile_value["phone"], phone);
     assert!(!profile_value["avatar"].as_str().unwrap().is_empty());
+    assert_eq!(profile_value["has_password"], false);
 }
 
 #[tokio::test]
 async fn get_user_profile_without_token_returns_401() {
+    let _pool = support::prepare_database().await;
     let app = server::app();
 
     let profile_response = send_get_request(&app, "/user/profile", None).await;
@@ -169,6 +181,7 @@ async fn get_user_profile_without_token_returns_401() {
 
 #[tokio::test]
 async fn get_user_profile_with_invalid_token_returns_401() {
+    let _pool = support::prepare_database().await;
     let app = server::app();
 
     let profile_response = send_get_request(&app, "/user/profile", Some("invalid-token")).await;
@@ -178,8 +191,10 @@ async fn get_user_profile_with_invalid_token_returns_401() {
 
 #[tokio::test]
 async fn get_user_profile_with_malformed_authorization_header_returns_401() {
+    let _pool = support::prepare_database().await;
     let app = server::app();
-    let token = login_and_get_token(&app, "13800138030").await;
+    let phone = support::unique_phone();
+    let token = login_and_get_token(&app, &phone).await;
 
     let response =
         send_get_request_with_authorization(&app, "/user/profile", Some(&format!("Token {token}")))
@@ -190,13 +205,156 @@ async fn get_user_profile_with_malformed_authorization_header_returns_401() {
 
 #[tokio::test]
 async fn get_user_profile_with_valid_token_but_missing_user_returns_401() {
-    let state = AuthState::new();
-    let token = generate_token(default_jwt_secret().as_str(), "user-404", "13800138111").unwrap();
-    let app = auth_app(state);
+    let _pool = support::prepare_database().await;
+    let missing_user_id = support::unique_user_id();
+    let phone = support::unique_phone();
+    let token = generate_token(default_jwt_secret().as_str(), &missing_user_id, &phone).unwrap();
+    let app = server::app();
 
     let response = send_get_request(&app, "/user/profile", Some(&token)).await;
 
     assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+}
+
+#[tokio::test]
+async fn post_auth_password_set_and_login_updates_password_state() {
+    let _pool = support::prepare_database().await;
+    let app = server::app();
+    let phone = support::unique_phone();
+    let token = login_and_get_token(&app, &phone).await;
+
+    let set_password_response = send_json_request_with_authorization(
+        &app,
+        "/auth/password/set",
+        Some(&format!("Bearer {token}")),
+        json!({ "password": "Password123" }),
+    )
+    .await;
+    assert_eq!(set_password_response.status(), StatusCode::NO_CONTENT);
+
+    let profile_response = send_get_request(&app, "/user/profile", Some(&token)).await;
+    let profile_body = profile_response
+        .into_body()
+        .collect()
+        .await
+        .unwrap()
+        .to_bytes();
+    let profile_value: Value = serde_json::from_slice(&profile_body).unwrap();
+    assert_eq!(profile_value["has_password"], true);
+
+    let password_login_response = send_json_request(
+        &app,
+        "/auth/password/login",
+        json!({
+            "phone": phone,
+            "password": "Password123"
+        }),
+    )
+    .await;
+    assert_eq!(password_login_response.status(), StatusCode::OK);
+
+    let login_body = password_login_response
+        .into_body()
+        .collect()
+        .await
+        .unwrap()
+        .to_bytes();
+    let login_value: Value = serde_json::from_slice(&login_body).unwrap();
+    assert_eq!(login_value["must_set_password"], false);
+}
+
+#[tokio::test]
+async fn post_auth_password_set_twice_returns_409() {
+    let _pool = support::prepare_database().await;
+    let app = server::app();
+    let phone = support::unique_phone();
+    let token = login_and_get_token(&app, &phone).await;
+    let authorization = format!("Bearer {token}");
+
+    let first_response = send_json_request_with_authorization(
+        &app,
+        "/auth/password/set",
+        Some(&authorization),
+        json!({ "password": "Password123" }),
+    )
+    .await;
+    assert_eq!(first_response.status(), StatusCode::NO_CONTENT);
+
+    let second_response = send_json_request_with_authorization(
+        &app,
+        "/auth/password/set",
+        Some(&authorization),
+        json!({ "password": "Password456" }),
+    )
+    .await;
+    assert_eq!(second_response.status(), StatusCode::CONFLICT);
+}
+
+#[tokio::test]
+async fn post_auth_password_change_updates_login_password() {
+    let _pool = support::prepare_database().await;
+    let app = server::app();
+    let phone = support::unique_phone();
+    let token = login_and_get_token(&app, &phone).await;
+    let authorization = format!("Bearer {token}");
+
+    let set_password_response = send_json_request_with_authorization(
+        &app,
+        "/auth/password/set",
+        Some(&authorization),
+        json!({ "password": "Password123" }),
+    )
+    .await;
+    assert_eq!(set_password_response.status(), StatusCode::NO_CONTENT);
+
+    let wrong_change_response = send_json_request_with_authorization(
+        &app,
+        "/auth/password/change",
+        Some(&authorization),
+        json!({
+            "current_password": "Password999",
+            "new_password": "Password456"
+        }),
+    )
+    .await;
+    assert_eq!(wrong_change_response.status(), StatusCode::UNAUTHORIZED);
+
+    let change_response = send_json_request_with_authorization(
+        &app,
+        "/auth/password/change",
+        Some(&authorization),
+        json!({
+            "current_password": "Password123",
+            "new_password": "Password456"
+        }),
+    )
+    .await;
+    assert_eq!(change_response.status(), StatusCode::NO_CONTENT);
+
+    let old_password_login_response = send_json_request(
+        &app,
+        "/auth/password/login",
+        json!({
+            "phone": phone,
+            "password": "Password123"
+        }),
+    )
+    .await;
+    assert_eq!(
+        old_password_login_response.status(),
+        StatusCode::UNAUTHORIZED
+    );
+
+    let new_password_login_response = send_json_request(
+        &app,
+        "/auth/password/login",
+        json!({
+            "phone": phone,
+            "password": "Password456"
+        }),
+    )
+    .await;
+    assert_eq!(new_password_login_response.status(), StatusCode::OK);
 }
 
 async fn send_json_request(app: &Router, path: &str, payload: Value) -> axum::response::Response {
@@ -235,6 +393,26 @@ async fn send_get_request_with_authorization(
 
     app.clone()
         .oneshot(builder.body(Body::empty()).unwrap())
+        .await
+        .unwrap()
+}
+
+async fn send_json_request_with_authorization(
+    app: &Router,
+    path: &str,
+    authorization: Option<&str>,
+    payload: Value,
+) -> axum::response::Response {
+    let mut builder = Request::builder()
+        .method("POST")
+        .uri(path)
+        .header("content-type", "application/json");
+    if let Some(header_value) = authorization {
+        builder = builder.header("authorization", header_value);
+    }
+
+    app.clone()
+        .oneshot(builder.body(Body::from(payload.to_string())).unwrap())
         .await
         .unwrap()
 }
@@ -297,12 +475,4 @@ async fn login_and_get_user_id(app: &Router, phone: &str) -> String {
     let login_value: Value = serde_json::from_slice(&login_body).unwrap();
 
     login_value["user_id"].as_str().unwrap().to_string()
-}
-
-fn auth_app(state: AuthState) -> Router {
-    Router::new()
-        .route("/auth/sms", post(send_sms_code))
-        .route("/auth/login", post(login_with_sms_code))
-        .route("/user/profile", get(get_user_profile))
-        .with_state(state)
 }

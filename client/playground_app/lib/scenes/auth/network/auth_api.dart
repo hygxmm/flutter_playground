@@ -8,9 +8,24 @@ import '../services/auth_token_store.dart';
 abstract class AuthApiClient {
   Future<String> requestSmsCode(String phone);
 
-  Future<AuthLoginResult> login({required String phone, required String code});
+  Future<AuthLoginResult> loginWithSms({
+    required String phone,
+    required String code,
+  });
+
+  Future<AuthLoginResult> loginWithPassword({
+    required String phone,
+    required String password,
+  });
 
   Future<AuthUserProfile> fetchProfile();
+
+  Future<void> setPassword(String password);
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  });
 }
 
 class AuthApi implements AuthApiClient {
@@ -43,7 +58,7 @@ class AuthApi implements AuthApiClient {
   }
 
   @override
-  Future<AuthLoginResult> login({
+  Future<AuthLoginResult> loginWithSms({
     required String phone,
     required String code,
   }) async {
@@ -53,6 +68,19 @@ class AuthApi implements AuthApiClient {
     );
 
     return AuthLoginResult.fromJson(_requireJsonMap(response.data, '登录'));
+  }
+
+  @override
+  Future<AuthLoginResult> loginWithPassword({
+    required String phone,
+    required String password,
+  }) async {
+    final response = await _dio.post<dynamic>(
+      '/auth/password/login',
+      data: <String, dynamic>{'phone': phone, 'password': password},
+    );
+
+    return AuthLoginResult.fromJson(_requireJsonMap(response.data, '密码登录'));
   }
 
   @override
@@ -69,6 +97,28 @@ class AuthApi implements AuthApiClient {
     }
 
     return code;
+  }
+
+  @override
+  Future<void> setPassword(String password) async {
+    await _dio.post<dynamic>(
+      '/auth/password/set',
+      data: <String, dynamic>{'password': password},
+    );
+  }
+
+  @override
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _dio.post<dynamic>(
+      '/auth/password/change',
+      data: <String, dynamic>{
+        'current_password': currentPassword,
+        'new_password': newPassword,
+      },
+    );
   }
 
   Map<String, dynamic> _requireJsonMap(dynamic data, String label) {

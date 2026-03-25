@@ -19,6 +19,13 @@ fn auth_unauthorized_maps_to_http_401() {
 }
 
 #[test]
+fn auth_conflict_maps_to_http_409() {
+    let response = ApiError::from(AppError::from(AuthServiceError::Conflict)).into_response();
+
+    assert_eq!(response.status(), StatusCode::CONFLICT);
+}
+
+#[test]
 fn auth_internal_maps_to_http_500() {
     let response = ApiError::from(AppError::from(AuthServiceError::Internal)).into_response();
 

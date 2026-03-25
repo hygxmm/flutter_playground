@@ -9,6 +9,7 @@ void main() {
       'nickname': '夜航',
       'avatar': 'https://static.flashim.example.com/avatar/default.png',
       'phone': '13800138000',
+      'has_password': true,
     });
 
     expect(profile.userId, 'user-7');
@@ -18,6 +19,7 @@ void main() {
       'https://static.flashim.example.com/avatar/default.png',
     );
     expect(profile.phone, '13800138000');
+    expect(profile.hasPassword, isTrue);
   });
 
   test('AuthUserProfile 在缺少字段时回退为空字符串', () {
@@ -27,5 +29,6 @@ void main() {
     expect(profile.nickname, isEmpty);
     expect(profile.avatar, isEmpty);
     expect(profile.phone, isEmpty);
+    expect(profile.hasPassword, isFalse);
   });
 }

@@ -7,6 +7,7 @@ use crate::chat_room::{
 };
 use crate::config::AppConfig;
 use crate::conversation::router::router as conversation_router;
+use crate::db::{DatabasePool, new_pool};
 use crate::system::router::router as system_router;
 use crate::update::router::router as update_router;
 
@@ -14,6 +15,7 @@ use crate::update::router::router as update_router;
 pub struct AppState {
     pub auth_state: AuthState,
     pub chat_room_state: ChatRoomState,
+    pub db_pool: DatabasePool,
     pub config: Arc<AppConfig>,
 }
 
@@ -29,9 +31,15 @@ impl FromRef<AppState> for ChatRoomState {
     }
 }
 
+impl FromRef<AppState> for DatabasePool {
+    fn from_ref(input: &AppState) -> Self {
+        input.db_pool.clone()
+    }
+}
+
 impl FromRef<AppState> for AuthService {
     fn from_ref(input: &AppState) -> Self {
-        AuthService::new(input.auth_state.clone(), input.config.jwt_secret.clone())
+        AuthService::new(input.db_pool.clone(), input.config.jwt_secret.clone())
     }
 }
 
@@ -59,10 +67,19 @@ impl AppState {
     }
 
     pub fn from_config(config: AppConfig) -> Self {
+        let db_pool = new_pool(config.database_url.as_str()).expect("数据库连接池初始化失败");
+
+        Self::from_config_with_pool(config, db_pool)
+    }
+
+    pub fn from_config_with_pool(config: AppConfig, db_pool: DatabasePool) -> Self {
+        let config = Arc::new(config);
+
         Self {
             auth_state: AuthState::new(),
             chat_room_state: ChatRoomState::new(),
-            config: Arc::new(config),
+            db_pool,
+            config,
         }
     }
 }

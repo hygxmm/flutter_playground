@@ -1,10 +1,13 @@
 import '../../auth/entities/auth_user_profile.dart';
 
-enum ImPlaygroundStage { checkingSession, login, ready }
+enum ImPlaygroundStage { checkingSession, login, setPassword, ready }
+
+enum ImLoginMode { smsCode, password }
 
 class ImPlaygroundViewState {
   const ImPlaygroundViewState({
     required this.stage,
+    this.loginMode = ImLoginMode.smsCode,
     this.profile,
     this.currentTabIndex = 0,
     this.isSendingCode = false,
@@ -18,6 +21,7 @@ class ImPlaygroundViewState {
     : this(stage: ImPlaygroundStage.checkingSession);
 
   const ImPlaygroundViewState.login({
+    ImLoginMode loginMode = ImLoginMode.smsCode,
     bool isSendingCode = false,
     bool isSubmitting = false,
     int countdownSeconds = 0,
@@ -25,10 +29,22 @@ class ImPlaygroundViewState {
     String? errorMessage,
   }) : this(
          stage: ImPlaygroundStage.login,
+         loginMode: loginMode,
          isSendingCode: isSendingCode,
          isSubmitting: isSubmitting,
          countdownSeconds: countdownSeconds,
          debugSmsCode: debugSmsCode,
+         errorMessage: errorMessage,
+       );
+
+  const ImPlaygroundViewState.setPassword(
+    AuthUserProfile profile, {
+    bool isSubmitting = false,
+    String? errorMessage,
+  }) : this(
+         stage: ImPlaygroundStage.setPassword,
+         profile: profile,
+         isSubmitting: isSubmitting,
          errorMessage: errorMessage,
        );
 
@@ -42,6 +58,7 @@ class ImPlaygroundViewState {
        );
 
   final ImPlaygroundStage stage;
+  final ImLoginMode loginMode;
   final AuthUserProfile? profile;
   final int currentTabIndex;
   final bool isSendingCode;
@@ -52,6 +69,7 @@ class ImPlaygroundViewState {
 
   ImPlaygroundViewState copyWith({
     ImPlaygroundStage? stage,
+    ImLoginMode? loginMode,
     Object? profile = _sentinel,
     int? currentTabIndex,
     bool? isSendingCode,
@@ -62,6 +80,7 @@ class ImPlaygroundViewState {
   }) {
     return ImPlaygroundViewState(
       stage: stage ?? this.stage,
+      loginMode: loginMode ?? this.loginMode,
       profile: profile == _sentinel
           ? this.profile
           : profile as AuthUserProfile?,

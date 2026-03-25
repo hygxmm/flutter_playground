@@ -12,6 +12,7 @@ pub type ApiResult<T> = Result<T, ApiError>;
 pub enum AppError {
     BadRequest,
     Unauthorized,
+    Conflict,
     Internal,
 }
 
@@ -31,6 +32,7 @@ impl From<AppError> for ApiError {
         let status = match value {
             AppError::BadRequest => StatusCode::BAD_REQUEST,
             AppError::Unauthorized => StatusCode::UNAUTHORIZED,
+            AppError::Conflict => StatusCode::CONFLICT,
             AppError::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         };
 
@@ -43,6 +45,7 @@ impl From<AuthServiceError> for AppError {
         match value {
             AuthServiceError::BadRequest => AppError::BadRequest,
             AuthServiceError::Unauthorized => AppError::Unauthorized,
+            AuthServiceError::Conflict => AppError::Conflict,
             AuthServiceError::Internal => AppError::Internal,
         }
     }

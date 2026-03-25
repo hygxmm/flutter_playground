@@ -35,15 +35,41 @@ void main() {
       (server) => server.reply(200, <String, dynamic>{
         'token': 'jwt-token',
         'user_id': 'user-7',
+        'must_set_password': true,
       }),
       data: <String, dynamic>{'phone': '13800138000', 'code': '654321'},
     );
 
     final api = AuthApi(dio: dio, tokenStore: tokenStore);
-    final result = await api.login(phone: '13800138000', code: '654321');
+    final result = await api.loginWithSms(phone: '13800138000', code: '654321');
 
     expect(result.token, 'jwt-token');
     expect(result.userId, 'user-7');
+    expect(result.mustSetPassword, isTrue);
+  });
+
+  test('AuthApi 能请求密码登录', () async {
+    adapter.onPost(
+      '/auth/password/login',
+      (server) => server.reply(200, <String, dynamic>{
+        'token': 'jwt-token',
+        'user_id': 'user-8',
+        'must_set_password': false,
+      }),
+      data: <String, dynamic>{
+        'phone': '13800138000',
+        'password': 'Password123',
+      },
+    );
+
+    final api = AuthApi(dio: dio, tokenStore: tokenStore);
+    final result = await api.loginWithPassword(
+      phone: '13800138000',
+      password: 'Password123',
+    );
+
+    expect(result.userId, 'user-8');
+    expect(result.mustSetPassword, isFalse);
   });
 
   test('AuthApi 在短信响应根节点不是 Map 时抛出格式异常', () async {
@@ -98,7 +124,7 @@ void main() {
     final api = AuthApi(dio: dio, tokenStore: tokenStore);
 
     await expectLater(
-      api.login(phone: '13800138000', code: '654321'),
+      api.loginWithSms(phone: '13800138000', code: '654321'),
       throwsA(
         isA<FormatException>().having(
           (error) => error.message,
@@ -120,6 +146,7 @@ void main() {
         'nickname': '夜航',
         'avatar': 'https://static.flashim.example.com/avatar/default.png',
         'phone': '13800138000',
+        'has_password': true,
       }),
     );
 
@@ -136,6 +163,7 @@ void main() {
     final profile = await api.fetchProfile();
 
     expect(profile.userId, 'user-7');
+    expect(profile.hasPassword, isTrue);
     expect(capturedRequest?.headers['Authorization'], 'Bearer jwt-token');
   });
 
@@ -150,6 +178,7 @@ void main() {
         'nickname': '夜航',
         'avatar': 'https://static.flashim.example.com/avatar/default.png',
         'phone': '13800138000',
+        'has_password': false,
       }),
     );
 
@@ -182,6 +211,49 @@ void main() {
           contains('Map'),
         ),
       ),
+    );
+  });
+
+  test('AuthApi 设密时会自动携带 Bearer Token', () async {
+    tokenStore.token = 'jwt-token';
+    RequestOptions? capturedRequest;
+
+    adapter.onPost(
+      '/auth/password/set',
+      (server) => server.reply(204, null),
+      data: <String, dynamic>{'password': 'Password123'},
+    );
+
+    final api = AuthApi(dio: dio, tokenStore: tokenStore);
+    dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) {
+          capturedRequest = options;
+          handler.next(options);
+        },
+      ),
+    );
+
+    await api.setPassword('Password123');
+
+    expect(capturedRequest?.headers['Authorization'], 'Bearer jwt-token');
+  });
+
+  test('AuthApi 能发起改密请求', () async {
+    adapter.onPost(
+      '/auth/password/change',
+      (server) => server.reply(204, null),
+      data: <String, dynamic>{
+        'current_password': 'Password123',
+        'new_password': 'Password456',
+      },
+    );
+
+    final api = AuthApi(dio: dio, tokenStore: tokenStore);
+
+    await api.changePassword(
+      currentPassword: 'Password123',
+      newPassword: 'Password456',
     );
   });
 }

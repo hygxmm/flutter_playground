@@ -7,10 +7,12 @@ void main() {
     final result = AuthLoginResult.fromJson(<String, dynamic>{
       'token': 'jwt-token',
       'user_id': 'user-7',
+      'must_set_password': true,
     });
 
     expect(result.token, 'jwt-token');
     expect(result.userId, 'user-7');
+    expect(result.mustSetPassword, isTrue);
   });
 
   test('AuthLoginResult 在缺少字段时回退为空字符串', () {
@@ -18,5 +20,6 @@ void main() {
 
     expect(result.token, isEmpty);
     expect(result.userId, isEmpty);
+    expect(result.mustSetPassword, isFalse);
   });
 }

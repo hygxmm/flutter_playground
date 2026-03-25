@@ -5,6 +5,7 @@ import '../controller/auth_view_state.dart';
 import '../repositories/auth_repository.dart';
 import '../widgets/auth_login_view.dart';
 import '../widgets/auth_profile_view.dart';
+import '../widgets/auth_set_password_view.dart';
 
 class AuthPage extends StatefulWidget {
   const AuthPage({super.key, required this.repository});
@@ -19,6 +20,9 @@ class _AuthPageState extends State<AuthPage> {
   late final AuthController _controller;
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _codeController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
+  final TextEditingController _confirmPasswordController =
+      TextEditingController();
 
   @override
   void initState() {
@@ -31,6 +35,8 @@ class _AuthPageState extends State<AuthPage> {
   void dispose() {
     _phoneController.dispose();
     _codeController.dispose();
+    _passwordController.dispose();
+    _confirmPasswordController.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -79,18 +85,54 @@ class _AuthPageState extends State<AuthPage> {
         state: state,
         phoneController: _phoneController,
         codeController: _codeController,
+        passwordController: _passwordController,
+        onLoginModeChanged: _handleLoginModeChanged,
         onSendCode: () => _controller.sendSmsCode(_phoneController.text),
-        onLogin: () =>
-            _controller.login(_phoneController.text, _codeController.text),
+        onLogin: () => _submitLogin(state),
+      ),
+      AuthStage.setPassword => AuthSetPasswordView(
+        profile: state.profile!,
+        passwordController: _passwordController,
+        confirmPasswordController: _confirmPasswordController,
+        isSubmitting: state.isSubmitting,
+        errorMessage: state.errorMessage,
+        onSubmit: () => _controller.submitPasswordSetup(
+          _passwordController.text,
+          _confirmPasswordController.text,
+        ),
       ),
       AuthStage.profile => AuthProfileView(
         profile: state.profile!,
         onLogout: () {
-          _codeController.clear();
+          _clearTransientFields();
           _controller.logout();
         },
       ),
     };
+  }
+
+  void _handleLoginModeChanged(AuthLoginMode mode) {
+    _codeController.clear();
+    _passwordController.clear();
+    _controller.switchLoginMode(mode);
+  }
+
+  void _submitLogin(AuthViewState state) {
+    if (state.loginMode == AuthLoginMode.smsCode) {
+      _controller.loginWithSms(_phoneController.text, _codeController.text);
+      return;
+    }
+
+    _controller.loginWithPassword(
+      _phoneController.text,
+      _passwordController.text,
+    );
+  }
+
+  void _clearTransientFields() {
+    _codeController.clear();
+    _passwordController.clear();
+    _confirmPasswordController.clear();
   }
 }
 

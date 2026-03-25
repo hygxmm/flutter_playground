@@ -58,7 +58,7 @@ async fn handle_socket(
                 if current_user.is_none() {
                     match message {
                         ChatRoomClientMessage::Auth { token } => {
-                            let Ok(user) = auth_service.authenticate_token(&token) else {
+                            let Ok(user) = auth_service.authenticate_token(&token).await else {
                                 let _ = chat_room_service
                                     .send_auth_fail(&outgoing_tx, "Token 无效或已过期")
                                     .await;

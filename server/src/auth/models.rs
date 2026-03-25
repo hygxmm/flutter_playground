@@ -12,6 +12,8 @@ pub struct SendSmsResponse {
 
 #[derive(Deserialize)]
 pub struct LoginRequest {
+    #[serde(default)]
+    pub login_type: Option<String>,
     pub phone: String,
     pub code: String,
 }
@@ -20,6 +22,24 @@ pub struct LoginRequest {
 pub struct LoginResponse {
     pub token: String,
     pub user_id: String,
+    pub must_set_password: bool,
+}
+
+#[derive(Deserialize)]
+pub struct PasswordLoginRequest {
+    pub phone: String,
+    pub password: String,
+}
+
+#[derive(Deserialize)]
+pub struct SetPasswordRequest {
+    pub password: String,
+}
+
+#[derive(Deserialize)]
+pub struct ChangePasswordRequest {
+    pub current_password: String,
+    pub new_password: String,
 }
 
 #[derive(Clone)]
@@ -42,4 +62,5 @@ pub struct UserProfileResponse {
     pub nickname: String,
     pub avatar: String,
     pub phone: String,
+    pub has_password: bool,
 }

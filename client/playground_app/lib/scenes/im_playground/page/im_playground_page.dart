@@ -6,6 +6,7 @@ import '../../chat_room/repositories/chat_room_repository.dart';
 import '../controller/im_playground_controller.dart';
 import '../controller/im_playground_view_state.dart';
 import '../widgets/im_login_view.dart';
+import '../widgets/im_set_password_view.dart';
 import '../widgets/im_shell_page.dart';
 
 class ImPlaygroundPage extends StatefulWidget {
@@ -26,6 +27,9 @@ class _ImPlaygroundPageState extends State<ImPlaygroundPage> {
   late final ImPlaygroundController _controller;
   final TextEditingController _phoneController = TextEditingController();
   final TextEditingController _codeController = TextEditingController();
+  final TextEditingController _passwordController = TextEditingController();
+  final TextEditingController _confirmPasswordController =
+      TextEditingController();
   ChatRoomController? _chatRoomController;
 
   @override
@@ -43,6 +47,8 @@ class _ImPlaygroundPageState extends State<ImPlaygroundPage> {
   void dispose() {
     _phoneController.dispose();
     _codeController.dispose();
+    _passwordController.dispose();
+    _confirmPasswordController.dispose();
     _controller
       ..removeListener(_handleControllerChanged)
       ..dispose();
@@ -53,7 +59,7 @@ class _ImPlaygroundPageState extends State<ImPlaygroundPage> {
   Future<void> _handleLogout() async {
     _chatRoomController?.dispose();
     _chatRoomController = null;
-    _codeController.clear();
+    _clearTransientFields();
     await _controller.logout();
   }
 
@@ -91,9 +97,21 @@ class _ImPlaygroundPageState extends State<ImPlaygroundPage> {
             state: state,
             phoneController: _phoneController,
             codeController: _codeController,
+            passwordController: _passwordController,
+            onLoginModeChanged: _handleLoginModeChanged,
             onSendCode: () => _controller.sendSmsCode(_phoneController.text),
-            onLogin: () =>
-                _controller.login(_phoneController.text, _codeController.text),
+            onLogin: () => _submitLogin(state),
+          ),
+          ImPlaygroundStage.setPassword => ImSetPasswordView(
+            profile: state.profile!,
+            passwordController: _passwordController,
+            confirmPasswordController: _confirmPasswordController,
+            isSubmitting: state.isSubmitting,
+            errorMessage: state.errorMessage,
+            onSubmit: () => _controller.submitPasswordSetup(
+              _passwordController.text,
+              _confirmPasswordController.text,
+            ),
           ),
           ImPlaygroundStage.ready => ImShellPage(
             state: state,
@@ -106,5 +124,29 @@ class _ImPlaygroundPageState extends State<ImPlaygroundPage> {
         };
       },
     );
+  }
+
+  void _handleLoginModeChanged(ImLoginMode mode) {
+    _codeController.clear();
+    _passwordController.clear();
+    _controller.switchLoginMode(mode);
+  }
+
+  void _submitLogin(ImPlaygroundViewState state) {
+    if (state.loginMode == ImLoginMode.smsCode) {
+      _controller.loginWithSms(_phoneController.text, _codeController.text);
+      return;
+    }
+
+    _controller.loginWithPassword(
+      _phoneController.text,
+      _passwordController.text,
+    );
+  }
+
+  void _clearTransientFields() {
+    _codeController.clear();
+    _passwordController.clear();
+    _confirmPasswordController.clear();
   }
 }

@@ -8,6 +8,8 @@ class AuthLoginView extends StatelessWidget {
     required this.state,
     required this.phoneController,
     required this.codeController,
+    required this.passwordController,
+    required this.onLoginModeChanged,
     required this.onSendCode,
     required this.onLogin,
   });
@@ -15,6 +17,8 @@ class AuthLoginView extends StatelessWidget {
   final AuthViewState state;
   final TextEditingController phoneController;
   final TextEditingController codeController;
+  final TextEditingController passwordController;
+  final ValueChanged<AuthLoginMode> onLoginModeChanged;
   final VoidCallback onSendCode;
   final VoidCallback onLogin;
 
@@ -49,13 +53,20 @@ class AuthLoginView extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 14),
-                      const Text(
-                        '手机号与验证码完成登录，进入受 JWT 保护的用户资料链路。',
-                        style: TextStyle(
+                      Text(
+                        state.loginMode == AuthLoginMode.smsCode
+                            ? '手机号与验证码完成登录，进入受 JWT 保护的用户资料链路。'
+                            : '手机号与密码直接登录，适配首次设密后的常规登录流程。',
+                        style: const TextStyle(
                           color: Color(0xC7D7DCE5),
                           fontSize: 15,
                           height: 1.7,
                         ),
+                      ),
+                      const SizedBox(height: 24),
+                      _AuthModeSwitch(
+                        mode: state.loginMode,
+                        onChanged: onLoginModeChanged,
                       ),
                       const SizedBox(height: 28),
                       _AuthInputField(
@@ -65,46 +76,20 @@ class AuthLoginView extends StatelessWidget {
                         keyboardType: TextInputType.phone,
                       ),
                       const SizedBox(height: 14),
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(
-                            child: _AuthInputField(
-                              key: const Key('auth-code-field'),
-                              controller: codeController,
-                              hintText: '输入 6 位验证码',
-                              keyboardType: TextInputType.number,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          SizedBox(
-                            width: 132,
-                            height: 58,
-                            child: FilledButton(
-                              onPressed:
-                                  state.isSendingCode ||
-                                      state.countdownSeconds > 0
-                                  ? null
-                                  : onSendCode,
-                              style: FilledButton.styleFrom(
-                                backgroundColor: const Color(0xFFB8E6FF),
-                                foregroundColor: const Color(0xFF02131D),
-                                disabledBackgroundColor: const Color(
-                                  0x332C6D8E,
-                                ),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(18),
-                                ),
-                              ),
-                              child: Text(
-                                state.countdownSeconds > 0
-                                    ? '${state.countdownSeconds} s'
-                                    : '发送验证码',
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                      if (state.loginMode == AuthLoginMode.smsCode)
+                        _SmsCodeFieldGroup(
+                          state: state,
+                          codeController: codeController,
+                          onSendCode: onSendCode,
+                        )
+                      else
+                        _AuthInputField(
+                          key: const Key('auth-password-field'),
+                          controller: passwordController,
+                          hintText: '输入登录密码',
+                          keyboardType: TextInputType.visiblePassword,
+                          obscureText: true,
+                        ),
                       const SizedBox(height: 20),
                       SizedBox(
                         width: double.infinity,
@@ -119,13 +104,14 @@ class AuthLoginView extends StatelessWidget {
                               borderRadius: BorderRadius.circular(18),
                             ),
                           ),
-                          child: Text(state.isSubmitting ? '登录中...' : '验证并登录'),
+                          child: Text(_resolveLoginButtonLabel()),
                         ),
                       ),
                       const SizedBox(height: 18),
-                      if (state.debugSmsCode case final debugCode?)
+                      if (state.loginMode == AuthLoginMode.smsCode &&
+                          state.debugSmsCode != null)
                         Text(
-                          '调试验证码 $debugCode',
+                          '调试验证码 ${state.debugSmsCode!}',
                           style: const TextStyle(
                             color: Color(0xFFAEDFFF),
                             fontSize: 13,
@@ -150,7 +136,7 @@ class AuthLoginView extends StatelessWidget {
                         runSpacing: 10,
                         children: [
                           _AuthFeatureTag(label: '短信验证码'),
-                          _AuthFeatureTag(label: '60 秒倒计时'),
+                          _AuthFeatureTag(label: '密码登录'),
                           _AuthFeatureTag(label: 'Bearer Token'),
                         ],
                       ),
@@ -164,6 +150,125 @@ class AuthLoginView extends StatelessWidget {
       },
     );
   }
+
+  String _resolveLoginButtonLabel() {
+    if (state.isSubmitting) {
+      return '登录中...';
+    }
+
+    return state.loginMode == AuthLoginMode.smsCode ? '验证并登录' : '密码登录并继续';
+  }
+}
+
+class _SmsCodeFieldGroup extends StatelessWidget {
+  const _SmsCodeFieldGroup({
+    required this.state,
+    required this.codeController,
+    required this.onSendCode,
+  });
+
+  final AuthViewState state;
+  final TextEditingController codeController;
+  final VoidCallback onSendCode;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: _AuthInputField(
+            key: const Key('auth-code-field'),
+            controller: codeController,
+            hintText: '输入 6 位验证码',
+            keyboardType: TextInputType.number,
+          ),
+        ),
+        const SizedBox(width: 12),
+        SizedBox(
+          width: 132,
+          height: 58,
+          child: FilledButton(
+            onPressed: state.isSendingCode || state.countdownSeconds > 0
+                ? null
+                : onSendCode,
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFFB8E6FF),
+              foregroundColor: const Color(0xFF02131D),
+              disabledBackgroundColor: const Color(0x332C6D8E),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+            ),
+            child: Text(
+              state.countdownSeconds > 0
+                  ? '${state.countdownSeconds} s'
+                  : '发送验证码',
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AuthModeSwitch extends StatelessWidget {
+  const _AuthModeSwitch({required this.mode, required this.onChanged});
+
+  final AuthLoginMode mode;
+  final ValueChanged<AuthLoginMode> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        _AuthModeButton(
+          label: '验证码登录',
+          selected: mode == AuthLoginMode.smsCode,
+          onTap: () => onChanged(AuthLoginMode.smsCode),
+        ),
+        const SizedBox(width: 10),
+        _AuthModeButton(
+          label: '密码登录',
+          selected: mode == AuthLoginMode.password,
+          onTap: () => onChanged(AuthLoginMode.password),
+        ),
+      ],
+    );
+  }
+}
+
+class _AuthModeButton extends StatelessWidget {
+  const _AuthModeButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: OutlinedButton(
+        onPressed: onTap,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: selected ? const Color(0xFF071017) : Colors.white,
+          backgroundColor: selected ? Colors.white : const Color(0x140E1620),
+          side: BorderSide(
+            color: selected ? Colors.white : const Color(0x33CBE8FF),
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+          ),
+          padding: const EdgeInsets.symmetric(vertical: 15),
+        ),
+        child: Text(label),
+      ),
+    );
+  }
 }
 
 class _AuthTopBar extends StatelessWidget {
@@ -171,8 +276,8 @@ class _AuthTopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      children: const [
+    return const Row(
+      children: [
         Text(
           'Flash IM Playground',
           style: TextStyle(
@@ -211,11 +316,13 @@ class _AuthInputField extends StatelessWidget {
     required this.controller,
     required this.hintText,
     required this.keyboardType,
+    this.obscureText = false,
   });
 
   final TextEditingController controller;
   final String hintText;
   final TextInputType keyboardType;
+  final bool obscureText;
 
   @override
   Widget build(BuildContext context) {
@@ -223,6 +330,7 @@ class _AuthInputField extends StatelessWidget {
       key: key,
       controller: controller,
       keyboardType: keyboardType,
+      obscureText: obscureText,
       style: const TextStyle(color: Colors.white, fontSize: 16),
       decoration: InputDecoration(
         hintText: hintText,

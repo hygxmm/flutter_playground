@@ -5,9 +5,9 @@
 - [x] 完成需求澄清与设计确认
 - [x] 输出认证升级设计文档
 - [x] 输出认证升级实施计划
-- [ ] 开始后端 PostgreSQL 认证改造
-- [ ] 开始客户端密码登录与设密引导改造
-- [ ] 完成联调与全量验证
+- [x] 完成后端 PostgreSQL 认证改造
+- [x] 完成客户端密码登录与设密引导改造
+- [x] 完成联调与全量验证
 
 ### 当前进度
 
@@ -17,12 +17,19 @@
 - [x] 已确认：数据库直接使用 PostgreSQL，本地调试连接为 `postgres://app:app123456@localhost:5432/app_db`
 - [x] 已完成：设计文档 `discuss/2026-03-25-auth-system-upgrade-design.md`
 - [x] 已完成：实施计划 `discuss/2026-03-25-auth-system-upgrade-plan.md`
-- [ ] 待开始：后端数据库迁移、仓储层与密码能力实现
-- [ ] 待开始：Flutter 登录状态机、密码登录页与设密页改造
+- [x] 已完成：后端数据库迁移、仓储层、密码哈希与认证接口实现
+- [x] 已完成：Flutter 登录状态机、密码登录页、设密页与 IM 引导改造
+- [x] 已完成：验证码登录返回 `must_set_password` 并由客户端强制进入设密流程
+- [x] 已完成：`/auth/password/login`、`/auth/password/set`、`/auth/password/change` 对应前后端接入
 
 ### 验证记录
 
-- [x] 当前阶段为设计与计划输出，尚未执行代码验证
+- [x] `cd server && cargo fmt --all`
+- [x] `cd server && cargo test`
+- [x] `cd server && cargo clippy --all-targets --all-features -- -D warnings`
+- [x] `cd client/playground_app && dart format lib test`
+- [x] `cd client/playground_app && flutter analyze`
+- [x] `cd client/playground_app && flutter test`
 
 ## 2026-03-25 认证系统数据库选型调研
 

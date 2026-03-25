@@ -12,8 +12,11 @@ use tokio::net::TcpListener;
 use tokio_tungstenite::{connect_async, tungstenite::Message};
 use tower::ServiceExt;
 
+mod support;
+
 #[tokio::test]
 async fn chat_room_ws_rejects_chat_message_before_auth() {
+    let _pool = support::prepare_database().await;
     let app_state = server::app::AppState::new();
     let app = server::app::app_with_state(app_state);
     let address = spawn_test_server(app.clone()).await;
@@ -48,6 +51,7 @@ async fn chat_room_ws_rejects_chat_message_before_auth() {
 
 #[tokio::test]
 async fn chat_room_ws_rejects_invalid_jwt_token() {
+    let _pool = support::prepare_database().await;
     let app_state = server::app::AppState::new();
     let app = server::app::app_with_state(app_state);
     let address = spawn_test_server(app).await;
@@ -82,9 +86,10 @@ async fn chat_room_ws_rejects_invalid_jwt_token() {
 
 #[tokio::test]
 async fn chat_room_ws_accepts_valid_token_and_returns_auth_ok() {
+    let _pool = support::prepare_database().await;
     let app_state = server::app::AppState::new();
     let app = server::app::app_with_state(app_state);
-    let token = login_and_get_token(&app, "13800138101").await;
+    let token = login_and_get_token(&app, &support::unique_phone()).await;
     let address = spawn_test_server(app).await;
 
     let (mut socket, _) = connect_async(format!("ws://{address}/chat_room/ws"))
@@ -113,15 +118,16 @@ async fn chat_room_ws_accepts_valid_token_and_returns_auth_ok() {
 
     let payload: Value = serde_json::from_str(&reply).expect("AUTH_OK 应为合法 JSON");
     assert_eq!(payload["type"], "AUTH_OK");
-    assert_eq!(payload["userId"], "user-1");
+    assert!(payload["userId"].as_str().unwrap().len() >= 8);
 }
 
 #[tokio::test]
 async fn chat_room_ws_broadcasts_chat_message_between_authenticated_users() {
+    let _pool = support::prepare_database().await;
     let app_state = server::app::AppState::new();
     let app = server::app::app_with_state(app_state);
-    let token_a = login_and_get_token(&app, "13800138111").await;
-    let token_b = login_and_get_token(&app, "13800138112").await;
+    let token_a = login_and_get_token(&app, &support::unique_phone()).await;
+    let token_b = login_and_get_token(&app, &support::unique_phone()).await;
     let address = spawn_test_server(app).await;
 
     let (mut socket_a, _) = connect_async(format!("ws://{address}/chat_room/ws"))
@@ -157,7 +163,7 @@ async fn chat_room_ws_broadcasts_chat_message_between_authenticated_users() {
     let payload: Value = serde_json::from_str(&reply).expect("聊天室广播应为合法 JSON");
     assert_eq!(payload["type"], "CHAT_MESSAGE");
     assert_eq!(payload["content"], "hello room");
-    assert_eq!(payload["userId"], "user-1");
+    assert!(payload["userId"].as_str().unwrap().len() >= 8);
 }
 
 async fn authenticate_socket(
