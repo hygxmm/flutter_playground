@@ -1,38 +1,20 @@
-use axum::{
-    Json, Router,
-    extract::FromRef,
-    extract::Query,
-    routing::{get, post},
+use axum::{Router, extract::FromRef};
+use std::sync::Arc;
+
+use crate::auth::{router::router as auth_router, service::AuthService, state::AuthState};
+use crate::chat_room::{
+    router::router as chat_room_router, service::ChatRoomService, state::ChatRoomState,
 };
-use serde::Serialize;
-
-use crate::auth::{
-    handlers::{get_user_profile, login_with_sms_code, send_sms_code},
-    state::AuthState,
-};
-use crate::chat_room::{handler::chat_room_ws_handler, state::ChatRoomState};
-use crate::system_info::version_info;
-use crate::update::{UpdateQuery, UpdateResponse, resolve_update_response};
-use crate::ws::ws_handler;
-
-#[derive(Serialize)]
-struct ConversationItem {
-    title: String,
-    #[serde(rename = "lastMsg")]
-    last_msg: String,
-    time: String,
-}
-
-#[derive(Serialize)]
-struct VersionResponse {
-    name: &'static str,
-    version: &'static str,
-}
+use crate::config::AppConfig;
+use crate::conversation::router::router as conversation_router;
+use crate::system::router::router as system_router;
+use crate::update::router::router as update_router;
 
 #[derive(Clone)]
 pub struct AppState {
     pub auth_state: AuthState,
     pub chat_room_state: ChatRoomState,
+    pub config: Arc<AppConfig>,
 }
 
 impl FromRef<AppState> for AuthState {
@@ -47,6 +29,24 @@ impl FromRef<AppState> for ChatRoomState {
     }
 }
 
+impl FromRef<AppState> for AuthService {
+    fn from_ref(input: &AppState) -> Self {
+        AuthService::new(input.auth_state.clone(), input.config.jwt_secret.clone())
+    }
+}
+
+impl FromRef<AppState> for ChatRoomService {
+    fn from_ref(input: &AppState) -> Self {
+        ChatRoomService::new(input.chat_room_state.clone())
+    }
+}
+
+impl FromRef<AppState> for AppConfig {
+    fn from_ref(input: &AppState) -> Self {
+        input.config.as_ref().clone()
+    }
+}
+
 impl Default for AppState {
     fn default() -> Self {
         Self::new()
@@ -55,9 +55,14 @@ impl Default for AppState {
 
 impl AppState {
     pub fn new() -> Self {
+        Self::from_config(AppConfig::default())
+    }
+
+    pub fn from_config(config: AppConfig) -> Self {
         Self {
             auth_state: AuthState::new(),
             chat_room_state: ChatRoomState::new(),
+            config: Arc::new(config),
         }
     }
 }
@@ -68,45 +73,11 @@ pub fn app() -> Router {
 
 pub fn app_with_state(state: AppState) -> Router {
     let router: Router<AppState> = Router::new()
-        .route("/v", get(get_version))
-        .route("/conversation", get(get_conversations))
-        .route("/app/update", get(get_app_update))
-        .route("/ws", get(ws_handler))
-        .route("/chat_room/ws", get(chat_room_ws_handler))
-        .route("/auth/sms", post(send_sms_code))
-        .route("/auth/login", post(login_with_sms_code))
-        .route("/user/profile", get(get_user_profile));
+        .merge(system_router())
+        .merge(auth_router())
+        .merge(chat_room_router())
+        .merge(conversation_router())
+        .merge(update_router());
 
     router.with_state(state)
-}
-
-async fn get_version() -> Json<VersionResponse> {
-    let info = version_info();
-
-    Json(VersionResponse {
-        name: info.name,
-        version: info.version,
-    })
-}
-
-async fn get_conversations() -> Json<Vec<ConversationItem>> {
-    Json(build_mock_conversations())
-}
-
-async fn get_app_update(Query(query): Query<UpdateQuery>) -> Json<UpdateResponse> {
-    Json(resolve_update_response(query))
-}
-
-fn build_mock_conversations() -> Vec<ConversationItem> {
-    (1..=20)
-        .map(|index| ConversationItem {
-            title: format!("模拟会话 {index}"),
-            last_msg: format!("这是第 {index} 条会话的最后一条消息"),
-            time: format!(
-                "2026-03-18 {:02}:{:02}",
-                8 + (index - 1) / 2,
-                ((index - 1) % 2) * 30
-            ),
-        })
-        .collect()
 }

@@ -11,6 +11,7 @@ use server::auth::{
     jwt::generate_token,
     state::AuthState,
 };
+use server::config::default_jwt_secret;
 use tower::ServiceExt;
 
 #[tokio::test]
@@ -190,7 +191,7 @@ async fn get_user_profile_with_malformed_authorization_header_returns_401() {
 #[tokio::test]
 async fn get_user_profile_with_valid_token_but_missing_user_returns_401() {
     let state = AuthState::new();
-    let token = generate_token(state.jwt_secret.as_str(), "user-404", "13800138111").unwrap();
+    let token = generate_token(default_jwt_secret().as_str(), "user-404", "13800138111").unwrap();
     let app = auth_app(state);
 
     let response = send_get_request(&app, "/user/profile", Some(&token)).await;

@@ -1,5 +1,87 @@
 # 当前任务清单
 
+## 2026-03-25 PostgreSQL 认证系统升级
+
+- [x] 完成需求澄清与设计确认
+- [x] 输出认证升级设计文档
+- [x] 输出认证升级实施计划
+- [ ] 开始后端 PostgreSQL 认证改造
+- [ ] 开始客户端密码登录与设密引导改造
+- [ ] 完成联调与全量验证
+
+### 当前进度
+
+- [x] 已确认：同时支持验证码登录与密码登录
+- [x] 已确认：未来第三方登录可先独立注册，再补绑手机号
+- [x] 已确认：未设密码用户登录成功后仍返回正式 token，由客户端强制引导设密
+- [x] 已确认：数据库直接使用 PostgreSQL，本地调试连接为 `postgres://app:app123456@localhost:5432/app_db`
+- [x] 已完成：设计文档 `discuss/2026-03-25-auth-system-upgrade-design.md`
+- [x] 已完成：实施计划 `discuss/2026-03-25-auth-system-upgrade-plan.md`
+- [ ] 待开始：后端数据库迁移、仓储层与密码能力实现
+- [ ] 待开始：Flutter 登录状态机、密码登录页与设密页改造
+
+### 验证记录
+
+- [x] 当前阶段为设计与计划输出，尚未执行代码验证
+
+## 2026-03-25 认证系统数据库选型调研
+
+- [x] 完成当前认证系统状态阅读
+- [x] 完成关系型数据库横向调研
+- [x] 输出数据库选型调研报告
+
+### 当前进度
+
+- [x] 已完成：阅读 `server/src/auth/service.rs` 与 `server/src/auth/state.rs`
+- [x] 已完成：确认当前认证数据仍为纯内存存储
+- [x] 已完成：调研 `PostgreSQL`、`MySQL`、`MariaDB`、`SQLite`
+- [x] 已完成：输出报告 `docs/research/project/2026-03-25-auth-database-selection.md`
+
+### 验证记录
+
+- [x] 纯文档调研任务，无代码与依赖变更
+
+## 2026-03-25 server 架构评审与演进规划
+
+- [x] 完成当前 `server` 架构阅读与测试验证
+- [x] 完成架构合理性、扩展性与可维护性评审
+- [x] 输出阶段化演进建议文档
+- [x] 输出第一阶段结构收敛实施计划
+- [x] 完成第一阶段结构收敛代码改造
+- [x] 完成第一阶段结构收敛验证
+- [x] 输出第二阶段应用层与鉴权收口实施计划
+- [x] 完成第二阶段首批 `auth/chat_room service` 改造
+- [x] 完成第二阶段首批验证
+- [x] 完成配置层抽离与 `JWT_SECRET` 收口
+- [x] 完成统一 `AppError / ApiError` 收口
+
+### 当前进度
+
+- [x] 已完成：阅读 `server/src` 与 `server/tests` 当前实现
+- [x] 已完成：验证 `cd server && cargo test`
+- [x] 已完成：验证 `cd server && cargo clippy --all-targets --all-features -- -D warnings`
+- [x] 已完成：评审文档 `discuss/2026-03-25-server-architecture-review.md`
+- [x] 已完成：实施计划 `discuss/2026-03-25-server-stage1-structure-refactor-plan.md`
+- [x] 已完成：实施计划 `discuss/2026-03-25-server-stage2-service-refactor-plan.md`
+- [x] 已完成：`conversation`、`auth`、`update`、`chat_room`、`system` 路由出口收敛
+- [x] 已完成：`server/src/app.rs` 收敛为纯装配层
+- [x] 已完成：`server/src/auth/service.rs`，统一短信、登录和 token 鉴权
+- [x] 已完成：`server/src/chat_room/service.rs`，统一连接注册、AUTH_OK/PONG/广播发送
+- [x] 已完成：HTTP 与 WS 共用 `AuthService` 的当前用户解析能力
+- [x] 已完成：`server/src/config.rs`，将端口与 JWT 配置从状态层抽离
+- [x] 已完成：`AuthState` 移除 `jwt_secret`，改由 `AppConfig -> AuthService` 注入
+- [x] 已完成：`server/src/error.rs`，统一 `AppError / ApiError`
+- [x] 已完成：HTTP 层错误映射从 `auth/handlers.rs` 中移除
+
+### 验证记录
+
+- [x] `cd server && cargo fmt --all`
+- [x] `cd server && cargo test`
+- [x] `cd server && cargo clippy --all-targets --all-features -- -D warnings`
+- [x] `cd server && cargo test --test auth_service --test chat_room_service`
+- [x] `cd server && cargo test --test config`
+- [x] `cd server && cargo test --test error_api`
+
 ## 2026-03-24 聊天室 WebSocket 与 JWT 认证整合
 
 - [x] 完成需求澄清与方案确认

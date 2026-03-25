@@ -19,7 +19,6 @@ pub struct AuthStore {
 #[derive(Clone)]
 pub struct AuthState {
     pub store: Arc<RwLock<AuthStore>>,
-    pub jwt_secret: Arc<String>,
 }
 
 impl Default for AuthState {
@@ -32,9 +31,6 @@ impl AuthState {
     pub fn new() -> Self {
         Self {
             store: Arc::new(RwLock::new(AuthStore::default())),
-            jwt_secret: Arc::new(
-                std::env::var("JWT_SECRET").unwrap_or_else(|_| "playground-jwt-secret".to_string()),
-            ),
         }
     }
 

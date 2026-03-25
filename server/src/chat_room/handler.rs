@@ -11,22 +11,23 @@ use futures_util::{SinkExt, StreamExt};
 use tokio::sync::mpsc;
 
 use crate::{
-    auth::{jwt::decode_token, models::MockUser, state::AuthState},
-    chat_room::{
-        protocol::{ChatRoomClientMessage, ChatRoomServerMessage},
-        state::ChatRoomState,
-    },
+    auth::{models::MockUser, service::AuthService},
+    chat_room::{protocol::ChatRoomClientMessage, service::ChatRoomService},
 };
 
 pub async fn chat_room_ws_handler(
-    State(auth_state): State<AuthState>,
-    State(chat_room_state): State<ChatRoomState>,
+    State(auth_service): State<AuthService>,
+    State(chat_room_service): State<ChatRoomService>,
     upgrade: WebSocketUpgrade,
 ) -> Response {
-    upgrade.on_upgrade(move |socket| handle_socket(socket, auth_state, chat_room_state))
+    upgrade.on_upgrade(move |socket| handle_socket(socket, auth_service, chat_room_service))
 }
 
-async fn handle_socket(socket: WebSocket, auth_state: AuthState, chat_room_state: ChatRoomState) {
+async fn handle_socket(
+    socket: WebSocket,
+    auth_service: AuthService,
+    chat_room_service: ChatRoomService,
+) {
     println!("聊天室 WebSocket 连接已建立");
 
     let (mut sender, mut receiver) = socket.split();
@@ -48,29 +49,28 @@ async fn handle_socket(socket: WebSocket, auth_state: AuthState, chat_room_state
             Ok(Message::Text(text)) => {
                 let parsed = serde_json::from_str::<ChatRoomClientMessage>(&text);
                 let Ok(message) = parsed else {
-                    let _ = send_auth_fail(&outgoing_tx, "消息格式不合法").await;
+                    let _ = chat_room_service
+                        .send_auth_fail(&outgoing_tx, "消息格式不合法")
+                        .await;
                     break;
                 };
 
                 if current_user.is_none() {
                     match message {
                         ChatRoomClientMessage::Auth { token } => {
-                            let Some(user) = authenticate_user(&auth_state, &token) else {
-                                let _ = send_auth_fail(&outgoing_tx, "Token 无效或已过期").await;
+                            let Ok(user) = auth_service.authenticate_token(&token) else {
+                                let _ = chat_room_service
+                                    .send_auth_fail(&outgoing_tx, "Token 无效或已过期")
+                                    .await;
                                 break;
                             };
 
-                            let registered_connection_id = chat_room_state
+                            let registered_connection_id = chat_room_service
                                 .register_connection(outgoing_tx.clone())
                                 .await;
 
-                            if chat_room_state
-                                .send_to_connection(
-                                    registered_connection_id,
-                                    ChatRoomServerMessage::AuthOk {
-                                        user_id: user.user_id.clone(),
-                                    },
-                                )
+                            if chat_room_service
+                                .send_auth_ok(registered_connection_id, &user.user_id)
                                 .await
                                 .is_err()
                             {
@@ -81,7 +81,9 @@ async fn handle_socket(socket: WebSocket, auth_state: AuthState, chat_room_state
                             current_user = Some(user);
                         }
                         _ => {
-                            let _ = send_auth_fail(&outgoing_tx, "请先完成聊天室鉴权").await;
+                            let _ = chat_room_service
+                                .send_auth_fail(&outgoing_tx, "请先完成聊天室鉴权")
+                                .await;
                             break;
                         }
                     }
@@ -90,26 +92,22 @@ async fn handle_socket(socket: WebSocket, auth_state: AuthState, chat_room_state
 
                 match message {
                     ChatRoomClientMessage::Auth { .. } => {
-                        let _ = send_auth_fail(&outgoing_tx, "聊天室连接已完成鉴权").await;
+                        let _ = chat_room_service
+                            .send_auth_fail(&outgoing_tx, "聊天室连接已完成鉴权")
+                            .await;
                         break;
                     }
                     ChatRoomClientMessage::Ping { timestamp } => {
-                        let pong = ChatRoomServerMessage::Pong {
-                            timestamp: timestamp.unwrap_or_else(current_epoch_secs),
-                        };
                         if let Some(id) = connection_id {
-                            let _ = chat_room_state.send_to_connection(id, pong).await;
+                            let _ = chat_room_service
+                                .send_pong(id, timestamp.unwrap_or_else(current_epoch_secs))
+                                .await;
                         }
                     }
                     ChatRoomClientMessage::ChatSend { content } => {
-                        let normalized_content = content.trim();
-                        if normalized_content.is_empty() {
-                            continue;
-                        }
-
                         if let Some(user) = current_user.as_ref() {
-                            let _ = chat_room_state
-                                .broadcast_chat_message(user, normalized_content)
+                            let _ = chat_room_service
+                                .broadcast_user_message(user, &content)
                                 .await;
                         }
                     }
@@ -127,26 +125,12 @@ async fn handle_socket(socket: WebSocket, auth_state: AuthState, chat_room_state
     }
 
     if let Some(id) = connection_id {
-        chat_room_state.remove_connection(id).await;
+        chat_room_service.remove_connection(id).await;
     }
 
     drop(outgoing_tx);
     let _ = writer.await;
     println!("聊天室 WebSocket 连接已断开");
-}
-
-fn authenticate_user(auth_state: &AuthState, token: &str) -> Option<MockUser> {
-    let claims = decode_token(auth_state.jwt_secret.as_str(), token).ok()?;
-    auth_state.get_user_by_id(&claims.sub)
-}
-
-async fn send_auth_fail(
-    outgoing_tx: &mpsc::UnboundedSender<String>,
-    reason: &str,
-) -> Result<(), serde_json::Error> {
-    let payload = ChatRoomServerMessage::auth_fail(reason).to_json()?;
-    let _ = outgoing_tx.send(payload);
-    Ok(())
 }
 
 fn current_epoch_secs() -> u64 {
